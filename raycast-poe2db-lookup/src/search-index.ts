@@ -50,6 +50,31 @@ const TRADITIONAL_TO_SIMPLIFIED = new Map<string, string>([
 
 export const SEARCH_INDEX_CACHE_VERSION = 1;
 
+// 按 PoE2DB Ascendancy_class 的 value 关联，不能用可能重名的译名。
+const ascendancies = new Map<string, string[]>([
+  ["Duelist", ["Knight", "Master_at_Arms"]],
+  ["Shadow", ["Assassin", "Infiltrator"]],
+  ["Ranger", ["Deadeye", "Pathfinder"]],
+  ["Huntress", ["Amazon", "Spirit_Walker", "Ritualist"]],
+  ["Monk", ["Martial_Artist", "Invoker", "Acolyte_of_Chayula"]],
+  ["Witch", ["Infernalist", "Blood_Mage", "Lich", "Abyssal_Lich"]],
+  ["Sorceress", ["Stormweaver", "Chronomancer", "Disciple_of_Varashta"]],
+  ["Warrior", ["Titan", "Warbringer", "Smith_of_Kitava"]],
+  ["Mercenary", ["Tactician", "Witchhunter", "Gemling_Legionnaire"]],
+  ["Druid", ["Oracle", "Shaman"]],
+]);
+const classByAscendancy = new Map(
+  [...ascendancies].flatMap(([parent, children]) =>
+    children.map((child) => [child, parent] as const),
+  ),
+);
+const collator = new Intl.Collator(undefined, { sensitivity: "accent" });
+const aliases = new Map<string, string[]>([
+  ["Master_at_Arms", ["Master-at-Arms"]],
+  ["Act_5", ["第五章", "第5章"]],
+  ["Act_6", ["第六章", "第6章"]],
+]);
+
 export type PreparedSearchRecord = {
   record: NameRecord;
   fields: string[];
@@ -59,6 +84,7 @@ export type PreparedSearchRecord = {
 
 export type PreparedSearchIndexData = {
   version: typeof SEARCH_INDEX_CACHE_VERSION;
+  release?: string;
   records: NameRecord[];
   searchRecords: PreparedSearchRecord[];
 };
@@ -75,8 +101,15 @@ export function createSearchIndex(records: NameRecord[]): SearchIndex {
 export function prepareSearchIndexData(
   records: NameRecord[],
 ): PreparedSearchIndexData {
+  const labels = new Map(records.map((r) => [r.value, r.cnLabel]));
   const sortedRecords = records
     .filter((record) => record.value.trim().length > 0)
+    .map((record) => {
+      const parent = classByAscendancy.get(record.value);
+      return parent
+        ? { ...record, type: `${labels.get(parent) ?? parent} · 升华` }
+        : record;
+    })
     .sort((left, right) => {
       const labelComparison = left.usLabel.localeCompare(
         right.usLabel,
@@ -108,6 +141,9 @@ export function createSearchIndexFromData(
 
   const sortedRecords = data.records;
   const searchRecords = data.searchRecords;
+  const classes = searchRecords.filter((item) =>
+    ascendancies.has(item.record.value),
+  );
 
   return {
     records: sortedRecords,
@@ -120,25 +156,47 @@ export function createSearchIndexFromData(
       const normalizedQuery = normalizeSearchText(trimmedQuery);
       const queryTokens = splitSearchTokens(normalizedQuery);
       const pinyinQuery = normalizePinyinText(trimmedQuery);
+      const parent = classes.find(
+        (item) =>
+          item.normalizedFields.includes(normalizedQuery) ||
+          item.pinyinFields.includes(normalizedQuery),
+      );
+      const children = parent && ascendancies.get(parent.record.value);
 
       return searchRecords
-        .map((item) => ({
-          record: item.record,
-          score: matchScore(
+        .map((item) => {
+          // 完整职业名或拼音先展示职业及升华；其余词条沿用原有排序。
+          if (item === parent)
+            return { record: item.record, score: -3, labelLength: 0 };
+          const position = children?.indexOf(item.record.value) ?? -1;
+          if (position >= 0)
+            return { record: item.record, score: -2, labelLength: position };
+          const score = matchScore(
             item,
             trimmedQuery,
             normalizedQuery,
             queryTokens,
             pinyinQuery,
-          ),
-          labelLength: shortestMatchingLength(
-            item,
-            trimmedQuery,
-            normalizedQuery,
-            queryTokens,
-            pinyinQuery,
-          ),
-        }))
+          );
+          return {
+            record: item.record,
+            score:
+              classByAscendancy.has(item.record.value) &&
+              (score === 0 || item.pinyinFields.includes(normalizedQuery))
+                ? -1
+                : score,
+            labelLength:
+              score === Number.MAX_SAFE_INTEGER
+                ? 0
+                : shortestMatchingLength(
+                    item,
+                    trimmedQuery,
+                    normalizedQuery,
+                    queryTokens,
+                    pinyinQuery,
+                  ),
+          };
+        })
         .filter((item) => item.score < Number.MAX_SAFE_INTEGER)
         .sort((left, right) => {
           if (left.score !== right.score) {
@@ -175,6 +233,8 @@ export function normalizeSearchText(value: string): string {
 
 function createSearchRecord(record: NameRecord): PreparedSearchRecord {
   const fields = [record.cnLabel, record.twLabel, record.usLabel, record.value];
+  const extra = aliases.get(record.value);
+  if (extra) fields.push(...extra);
   return {
     record,
     fields,
@@ -359,7 +419,7 @@ function hasChinese(value: string): boolean {
 }
 
 function equalsIgnoreCase(left: string, right: string): boolean {
-  return left.localeCompare(right, undefined, { sensitivity: "accent" }) === 0;
+  return collator.compare(left, right) === 0;
 }
 
 function startsWithIgnoreCase(left: string, right: string): boolean {

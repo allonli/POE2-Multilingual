@@ -23,12 +23,12 @@
 
 ## Raycast 扩展
 
-仓库内新增 `raycast-poe2db-lookup`，提供一套 Raycast 版查询能力。它不注册全局快捷键；在 Raycast 里给 `Search PoE2DB Names` 命令设置你自己的快捷键即可。
+Raycast 插件 **v0.2.0** 适配 [PoE2 1.0](https://poe2db.tw/us/Version_1.0.0)。搜索基础职业时，其升华紧随其后，支持 10 个基础职业、27 个升华。补充了新技能、物品、赛季通货、天赋及第五、六章区域的多语言名称。插件不注册全局快捷键。
 
 ### 最简单安装方式
 
 1. 下载只包含 Raycast 插件的压缩包：  
-   [raycast-poe2db-lookup-v0.1.2.zip](https://github.com/allonli/POE2-Multilingual/releases/download/raycast-poe2db-lookup-v0.1.2/raycast-poe2db-lookup-v0.1.2.zip)
+   [raycast-poe2db-lookup-v0.2.0.zip](https://github.com/allonli/POE2-Multilingual/releases/download/raycast-poe2db-lookup-v0.2.0/raycast-poe2db-lookup-v0.2.0.zip)
 2. 解压后进入 `raycast-poe2db-lookup` 目录。
 3. 在该目录运行：
 
@@ -37,7 +37,14 @@ npm install
 npm run dev
 ```
 
-如果你已经安装了 `pnpm`，也可以运行 `pnpm install` 和 `pnpm dev`。Raycast 会打开这个本地扩展。第一次打开成功后，可以在 Raycast 搜索 `Search PoE2DB Names`，并在 Raycast 设置里给这个命令绑定你自己的快捷键。后续不改代码时，可以停止 dev 命令，扩展仍会保留在 Raycast 中。
+需要先安装 Raycast 和 Node.js。升级旧版也按以上步骤运行新版插件，无须先删除缓存。也可以运行 `pnpm install` 和 `pnpm dev`。Raycast 打开本地扩展后，可以停止 dev 命令，扩展会保留在 Raycast 中。在 Raycast 设置里给 `Search PoE2DB Names` 绑定你自己的快捷键即可。
+
+### 升级后验证
+
+1. 从文本编辑器呼出 Raycast，运行 `Search PoE2DB Names`。第一次升级时可先查旧词库，更新完成后列表标题显示 `PoE2 1.0` 和记录数。
+2. 搜 `jdz` 或 `决斗者`，前三项应为决斗者、骑士、武器大师。搜 `Shadow` 或 `暗影`，应看到暗影、刺客、潜行者；搜 `ck` 可直接找到刺客。
+3. 选中武器大师，打开「粘贴为…」并选繁中，确认编辑器出现 `萬兵之主`。选择复制 `value` 则得到 `Master_at_Arms`。
+4. 更新失败时已有词库仍可搜索。网络恢复后运行 `Refresh PoE2DB Data`，再打开查询命令确认版本。
 
 Raycast 版包含两个命令：
 
@@ -53,7 +60,7 @@ cache\poe2db_names.json
 cache\poe2db_search_index.json
 ```
 
-`poe2db_names.json` 保存原始三语词条；`poe2db_search_index.json` 保存已预计算的搜索字段和拼音字段。升级后第一次打开或运行 `Refresh PoE2DB Data` 会生成搜索索引缓存，后续打开查询命令时不再每次重建拼音索引。
+`poe2db_names.json` 保存合并后的三语词条；`poe2db_search_index.json` 保存词库版本和预计算的搜索、拼音字段。升级成功后，后续打开直接读取本地索引，不重复联网或重建拼音。三语数据可能分批更新，插件按 `value` 用 [PoE2DB 专页译名](raycast-poe2db-lookup/README.md#数据来源) 补缺；仍无译名时显示原始 `value`。
 
 如果要从完整仓库里的源码运行，进入插件目录后执行同样的命令：
 

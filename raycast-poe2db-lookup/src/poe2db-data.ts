@@ -1,4 +1,14 @@
+import releaseNames from "./poe2db-1.0.json";
 import type { AutocompleteItem, NameRecord, Poe2DbLanguage } from "./types";
+
+// PoE2DB 的三种语言可能分批更新。专页译名只用于补缺，不覆盖新翻译。
+type Supplement = { cn?: string; tw?: string; us?: string; type?: string };
+const supplements = new Map<string, Supplement>(Object.entries(releaseNames));
+const additionalItems = Array.from(supplements, ([value, entry]) => ({
+  value,
+  label: entry.us ?? "",
+  desc: entry.type ?? "",
+})).filter((item) => item.label && item.desc);
 
 const CN_HOME_URL = "https://poe2db.tw/cn/";
 const CDN_JSON_BASE_URL = "https://cdn.poe2db.tw/json/";
@@ -61,9 +71,15 @@ export function mergeRecords(
     const tw = twByValue.get(value);
     const us = usByValue.get(value);
 
-    const cnLabel = clean(cn?.label);
-    const twLabel = clean(tw?.label);
-    const usLabel = clean(us?.label);
+    const fallback = supplements.get(value);
+    const cnLabel = clean(cn?.label) || fallback?.cn;
+    const twLabel = clean(tw?.label) || fallback?.tw;
+    // 英文 Wiki 仍有测试期的章名猜测，按正式版章节导航输出。
+    const english = clean(us?.label);
+    const usLabel =
+      value === "Act_6" && english.includes("?")
+        ? "Act 6"
+        : english || fallback?.us;
     const type = firstNonEmpty(
       cn?.desc,
       tw?.desc,
@@ -114,12 +130,22 @@ export async function refreshPoe2DbData(
     throw new Error("PoE2DB autocomplete 数据为空。");
   }
 
-  const records = mergeRecords(cn, tw, us);
-  if (records.length === 0) {
-    throw new Error("三语索引为空。");
+  const englishValues = new Set(us.map((item) => item.value));
+  if (
+    ![
+      "Duelist",
+      "Shadow",
+      "Knight",
+      "Master_at_Arms",
+      "Assassin",
+      "Infiltrator",
+    ].every((v) => englishValues.has(v))
+  ) {
+    throw new Error("PoE2DB 1.0 职业数据不完整，请稍后重试。");
   }
 
-  return records;
+  // 实时数据排在前面，同一 value 只保留一条。
+  return mergeRecords(cn, tw, [...us, ...additionalItems]);
 }
 
 async function downloadAutocomplete(
@@ -147,6 +173,7 @@ async function getStringUtf8(
   fetchImpl: typeof fetch,
 ): Promise<string> {
   const response = await fetchImpl(url, {
+    signal: AbortSignal.timeout(15000),
     headers: {
       "User-Agent": "Mozilla/5.0",
       ...(referer ? { Referer: referer } : {}),

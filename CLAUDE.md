@@ -30,6 +30,8 @@
 - Raycast 结果列表显示简中、繁中、英文和类型，不把 `value` 当作列表列展示；`value` 保留在粘贴、复制和打开网页动作中。
 - 输出动作分为 `粘贴为...`、`复制为...`、`打开 PoE2DB 页面...`，每组都提供简中、繁中、英文和 `value`。
 - `Refresh PoE2DB Data` 是 no-view 命令，刷新 PoE2DB autocomplete 数据并写入 Raycast support 目录下的 `cache\poe2db_names.json`，同时预计算搜索字段和拼音字段到 `cache\poe2db_search_index.json`，避免查询命令每次打开都重建索引。
+- 索引格式 `version` 与词库版本 `release` 分开管理。升级至 PoE2 1.0 时先显示旧索引，仅在刷新校验成功后标记新版；失败保留旧缓存。
+- `src/poe2db-1.0.json` 按 `value` 补充 PoE2DB 专页译名，不覆盖实时译名。职业和升华按 `value` 关联，完整职业名或拼音查询时升华排在职业后；改动时同步检查 `tests/release.test.ts`。
 - Raycast 版不迁移 WPF 托盘、开机启动、低层键盘 hook、UIA 直接写入等 Windows 桌面专属能力；这些由 Raycast 命令、快捷键设置和 `Action.Paste` 承担。
 
 ## 常用命令

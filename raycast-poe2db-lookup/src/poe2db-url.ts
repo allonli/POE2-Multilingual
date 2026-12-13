@@ -15,5 +15,10 @@ export function buildPoe2DbUrl(
     throw new Error("value is required");
   }
 
-  return `https://poe2db.tw/${normalizedLanguage}/${encodeURIComponent(normalizedValue)}`;
+  // PoE2DB 的 value 已对逗号、冒号等做过转义。
+  const slug = encodeURIComponent(normalizedValue).replace(
+    /%25([\da-f]{2})/gi,
+    "%$1",
+  );
+  return `https://poe2db.tw/${normalizedLanguage}/${slug}`;
 }

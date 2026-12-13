@@ -12,27 +12,13 @@ import {
 } from "@raycast/api";
 import { useEffect, useMemo, useState } from "react";
 
-import {
-  getCachePath,
-  getSearchIndexCachePath,
-  hasCache,
-  loadCache,
-  loadSearchIndexCache,
-  saveCache,
-  saveSearchIndexCache,
-} from "./cache";
+import { loadSearchData, refreshAndSave } from "./cache";
 import { getOutputChoices } from "./output";
-import { refreshPoe2DbData } from "./poe2db-data";
 import {
   shouldReadSelectedText,
   type SelectedTextPreferences,
 } from "./selected-text";
-import {
-  createSearchIndexFromData,
-  prepareSearchIndexData,
-  type PreparedSearchIndexData,
-  type SearchIndex,
-} from "./search-index";
+import { createSearchIndexFromData, type SearchIndex } from "./search-index";
 import type { NameRecord } from "./types";
 
 export default function Command() {
@@ -42,11 +28,6 @@ export default function Command() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const cachePath = useMemo(() => getCachePath(environment.supportPath), []);
-  const searchIndexCachePath = useMemo(
-    () => getSearchIndexCachePath(environment.supportPath),
-    [],
-  );
   const preferences = useMemo(
     () => getPreferenceValues<SelectedTextPreferences>(),
     [],
@@ -60,6 +41,7 @@ export default function Command() {
     let cancelled = false;
 
     async function initialize() {
+      let usingPrevious = false;
       try {
         if (shouldReadSelectedText(preferences)) {
           const selectedText = await readSelectedText();
@@ -68,26 +50,35 @@ export default function Command() {
           }
         }
 
-        const data = await loadOrCreateSearchIndexData(
-          cachePath,
-          searchIndexCachePath,
+        const data = await loadSearchData(
+          environment.supportPath,
+          (previous) => {
+            if (cancelled) return;
+            usingPrevious = true;
+            setIndex(createSearchIndexFromData(previous));
+            setStatus("正在更新至 PoE2 1.0，当前可搜索旧词库");
+          },
         );
         if (cancelled) {
           return;
         }
 
         setIndex(createSearchIndexFromData(data));
-        setStatus(
-          `已加载 ${data.records.length.toLocaleString()} 条 PoE2DB 记录`,
-        );
+        setStatus(`PoE2 1.0 · ${data.records.length.toLocaleString()} 条记录`);
       } catch (unknownError) {
         if (!cancelled) {
           const message = errorMessage(unknownError);
-          setError(message);
-          setStatus(`错误：${message}`);
+          if (!usingPrevious) setError(message);
+          setStatus(
+            usingPrevious
+              ? "更新失败，仍在使用原词库，可重新刷新"
+              : `错误：${message}`,
+          );
           await showToast({
             style: Toast.Style.Failure,
-            title: "PoE2DB 数据加载失败",
+            title: usingPrevious
+              ? "PoE2DB 更新失败，已保留原词库"
+              : "PoE2DB 数据加载失败",
             message,
           });
         }
@@ -102,9 +93,10 @@ export default function Command() {
     return () => {
       cancelled = true;
     };
-  }, [cachePath, searchIndexCachePath, preferences]);
+  }, [preferences]);
 
   async function refreshData() {
+    if (isLoading) return;
     setIsLoading(true);
     setError(null);
     const toast = await showToast({
@@ -112,7 +104,7 @@ export default function Command() {
       title: "正在刷新 PoE2DB 数据...",
     });
     try {
-      const data = await refreshAndSave(cachePath, searchIndexCachePath);
+      const data = await refreshAndSave(environment.supportPath);
       setIndex(createSearchIndexFromData(data));
       setStatus(
         `刷新完成：${data.records.length.toLocaleString()} 条 PoE2DB 记录`,
@@ -122,8 +114,7 @@ export default function Command() {
       toast.message = `${data.records.length.toLocaleString()} 条记录`;
     } catch (unknownError) {
       const message = errorMessage(unknownError);
-      setError(message);
-      setStatus(`刷新失败：${message}`);
+      setStatus("刷新失败，仍在使用原词库");
       toast.style = Toast.Style.Failure;
       toast.title = "PoE2DB 数据刷新失败";
       toast.message = message;
@@ -227,40 +218,6 @@ function RecordActions({
       />
     </ActionPanel>
   );
-}
-
-async function loadOrCreateSearchIndexData(
-  cachePath: string,
-  searchIndexCachePath: string,
-): Promise<PreparedSearchIndexData> {
-  if (hasCache(searchIndexCachePath)) {
-    return loadSearchIndexCache(searchIndexCachePath);
-  }
-
-  if (hasCache(cachePath)) {
-    const records = await loadCache(cachePath);
-    return savePreparedSearchIndex(searchIndexCachePath, records);
-  }
-
-  return refreshAndSave(cachePath, searchIndexCachePath);
-}
-
-async function refreshAndSave(
-  cachePath: string,
-  searchIndexCachePath: string,
-): Promise<PreparedSearchIndexData> {
-  const records = await refreshPoe2DbData();
-  await saveCache(cachePath, records);
-  return savePreparedSearchIndex(searchIndexCachePath, records);
-}
-
-async function savePreparedSearchIndex(
-  searchIndexCachePath: string,
-  records: NameRecord[],
-): Promise<PreparedSearchIndexData> {
-  const data = prepareSearchIndexData(records);
-  await saveSearchIndexCache(searchIndexCachePath, data);
-  return data;
 }
 
 async function readSelectedText(): Promise<string> {
